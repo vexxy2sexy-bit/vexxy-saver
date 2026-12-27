@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Vexxy Saver</title>
+<style>
+:root{color-scheme:light dark;--bg:#e9ecff;--ink:#17143a;--card:#fff;--hot:#4b35f5;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#141130;--ink:#eeecff;--card:#221d4a;--hot:#b4f23c;--on:#17143a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 32px) 20px calc(env(safe-area-inset-bottom) + 32px)}
+main{max-width:420px;margin:auto}
+h1{font-size:44px;line-height:1;margin:0 0 8px;letter-spacing:-1px}
+input,button,a.btn{width:100%;font:700 17px inherit;font-family:inherit;border-radius:16px;padding:16px;margin-top:12px;border:2px solid var(--hot)}
+input{background:var(--card);color:var(--ink);font-weight:400}
+button,a.btn{display:block;text-align:center;text-decoration:none;background:var(--hot);color:var(--on);cursor:pointer}
+button.alt{background:transparent;color:var(--ink)}
+button:disabled{opacity:.5}
+video{width:100%;max-height:55vh;border-radius:16px;margin-top:16px;background:#000}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Vexxy<br>Saver</h1>
+<p>Paste a TikTok link and get the video with no watermark.</p>
+<input id="url" type="url" inputmode="url" placeholder="https://vm.tiktok.com/..." aria-label="TikTok link">
+<button id="paste" class="alt">Paste link</button>
+<button id="go">Get video</button>
+<p id="msg" role="status"></p>
+<video id="vid" controls playsinline hidden></video>
+<button id="save" hidden>Save video</button>
+<a id="open" class="btn" target="_blank" rel="noopener" hidden>Open video file</a>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let file=null;
+const say=t=>$('msg').textContent=t;
+
+$('paste').onclick=async()=>{
+  try{$('url').value=(await navigator.clipboard.readText()).trim()}
+  catch{say('Couldn’t read the clipboard. Long-press the box and paste.')}
+};
+
+$('go').onclick=async()=>{
+  const link=($('url').value.match(/https?:\/\/\S*tiktok\.com\/\S+/i)||[])[0];
+  if(!link)return say('That isn’t a TikTok link.');
+  file=null;
+  ['vid','save','open'].forEach(i=>$(i).hidden=true);
+  $('go').disabled=true;
+  say('Finding video…');
+  try{
+    const r=await fetch('https://www.tikwm.com/api/?hd=1&url='+encodeURIComponent(link));
+    const j=await r.json();
+    if(j.code!==0)throw new Error(j.msg);
+    if(j.data.images)throw new Error('Photo slideshows aren’t supported');
+    const src=new URL(j.data.hdplay||j.data.play,'https://www.tikwm.com').href;
+    $('vid').src=src;$('vid').hidden=false;
+    $('open').href=src;
+    say('Downloading…');
+    try{
+      const v=await fetch(src);
+      if(!v.ok)throw 0;
+      file=new File([await v.blob()],'tiktok-'+j.data.id+'.mp4',{type:'video/mp4'});
+      $('save').hidden=false;
+      say('Ready. Tap Save video.');
+    }catch{
+      $('open').hidden=false;
+      say('Tap Open video file, then use Share or Download to save it.');
+    }
+  }catch(e){
+    say('Couldn’t get that video: '+e.message+'. Check the link is public and try again.');
+  }
+  $('go').disabled=false;
+};
+
+$('save').onclick=async()=>{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]})}
+    catch(e){if(e.name!=='AbortError'){$('open').hidden=false;say('Sharing failed. Use Open video file.')}}
+  }else{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+  }
+};
+</script>
+</body>
+</html>
